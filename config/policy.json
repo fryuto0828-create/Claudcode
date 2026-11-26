@@ -1,0 +1,28 @@
+{
+  "_説明": "承認ポリシー。ここに該当するものはディレクターやエージェントの判断に関係なく、必ずオーナーの承認を経由する（AI側から承認不要に変更することはできない）",
+
+  "taskStart": {
+    "_説明": "タスクを『始める前』に承認が必要な条件",
+    "kinds": ["deploy", "external_send", "publish", "payment", "contract", "delete", "credentials"],
+    "priorities": ["critical"],
+    "proactivePriorities": ["high", "critical"],
+    "keywords": [
+      "本番", "デプロイ", "deploy", "リリース", "release",
+      "公開", "publish", "投稿", "送信", "メール送信", "配信",
+      "契約", "支払", "決済", "購入", "発注", "請求", "振込",
+      "削除", "git push", "force push",
+      "個人情報", "パスワード", "APIキー", "認証情報"
+    ]
+  },
+
+  "release": {
+    "_説明": "成果物を『確定・外に出す前』に承認が必要なタスク種別",
+    "kinds": ["deploy", "external_send", "publish", "contract", "proposal", "email_draft"]
+  },
+
+  "budget": {
+    "_説明": "1日の上限に達したら追加実行の承認を求める。承認1回あたりに追加する枠",
+    "extraRunsPerApproval": 20,
+    "extraCostUsdPerApproval": 10
+  }
+}

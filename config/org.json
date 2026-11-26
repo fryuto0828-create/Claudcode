@@ -1,0 +1,129 @@
+{
+  "company": {
+    "name": "AI Company",
+    "timezone": "Asia/Tokyo",
+    "vision": "オーナー（あなた）の事業を、AI社員チームが24時間前に進める"
+  },
+
+  "engines": {
+    "claude-opus":   { "label": "Claude Opus 5.5",   "adapter": "claude-cli", "model": "claude-opus-5-5",   "effort": "high" },
+    "claude-sonnet": { "label": "Claude Sonnet 5.5", "adapter": "claude-cli", "model": "claude-sonnet-5-5", "effort": "medium" },
+    "claude-haiku":  { "label": "Claude Haiku 5.5",  "adapter": "claude-cli", "model": "claude-haiku-5-5",  "effort": "low" },
+    "codex":         { "label": "Codex",             "adapter": "codex-cli",  "model": null,                "effort": "high", "fallback": "claude-opus" }
+  },
+
+  "routing": {
+    "_説明": "タスク種別ごとの既定エンジン。メンバーの engine が \"auto\" のとき、または該当メンバーがいないときに使う",
+    "code": "codex",
+    "bugfix": "codex",
+    "test": "codex",
+    "code_review": "claude-opus",
+    "architecture": "claude-opus",
+    "research": "claude-opus",
+    "analysis": "claude-opus",
+    "planning": "claude-opus",
+    "writing": "claude-sonnet",
+    "proposal": "claude-sonnet",
+    "email_draft": "claude-sonnet",
+    "summarize": "claude-haiku",
+    "triage": "claude-haiku",
+    "default": "claude-sonnet"
+  },
+
+  "director": {
+    "id": "director",
+    "name": "統括ディレクター",
+    "engine": "claude-opus",
+    "heartbeatMinutes": 60,
+    "heartbeatMaxActiveTasks": 3,
+    "maxProactiveTasksPerHeartbeat": 2,
+    "standingGoals": [
+      "各事業部の常設ミッションに沿って、価値の高い次の一手を継続的に進める",
+      "完了した成果物の品質を確認し、必要なら差し戻して改善させる",
+      "オーナーの判断が必要な事項は、選択肢と推奨案をまとめて承認依頼に上げる"
+    ]
+  },
+
+  "departments": [
+    {
+      "id": "engineering",
+      "name": "開発事業部",
+      "mission": "プロダクト・社内ツールの設計、実装、テスト、コードレビュー",
+      "standingGoals": ["既存コードの不具合・技術的負債を洗い出し、改善タスクを提案・実行する"],
+      "members": [
+        {
+          "id": "eng-impl",
+          "name": "実装エンジニア",
+          "engine": "codex",
+          "kinds": ["code", "bugfix", "test"],
+          "elevatedTools": ["Bash(git push:*)"]
+        },
+        {
+          "id": "eng-review",
+          "name": "アーキテクト／レビュアー",
+          "engine": "claude-opus",
+          "kinds": ["code_review", "architecture", "planning"],
+          "tools": ["Read", "Glob", "Grep", "Write", "Edit", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git status:*)", "Bash(npm test:*)", "Bash(node --test:*)"]
+        }
+      ]
+    },
+    {
+      "id": "research",
+      "name": "リサーチ事業部",
+      "mission": "市場・競合・技術動向の調査と、意思決定に使える分析レポートの作成",
+      "standingGoals": ["事業に関係する市場・競合・技術の最新動向を定期的に調べ、示唆をまとめる"],
+      "members": [
+        { "id": "res-lead", "name": "リサーチャー", "engine": "claude-opus", "kinds": ["research", "analysis"] },
+        { "id": "res-sum",  "name": "要約アナリスト", "engine": "claude-haiku", "kinds": ["summarize", "triage"] }
+      ]
+    },
+    {
+      "id": "marketing",
+      "name": "マーケティング事業部",
+      "mission": "コンテンツ企画、記事・SNS投稿・LP文案の作成（公開は必ず承認後）",
+      "standingGoals": ["発信テーマの企画と下書きのストックを作っておく"],
+      "members": [
+        { "id": "mkt-writer", "name": "コンテンツライター", "engine": "claude-sonnet", "kinds": ["writing", "summarize"] },
+        { "id": "mkt-plan",   "name": "マーケティングプランナー", "engine": "claude-opus", "kinds": ["planning", "analysis"] }
+      ]
+    },
+    {
+      "id": "sales",
+      "name": "営業・CS事業部",
+      "mission": "提案書・営業メール・FAQの下書き、顧客対応方針の整理（送信は必ず承認後）",
+      "standingGoals": ["提案書テンプレートやFAQを整備・改善する"],
+      "members": [
+        { "id": "sales-rep", "name": "営業担当", "engine": "claude-sonnet", "kinds": ["proposal", "email_draft", "writing"] }
+      ]
+    },
+    {
+      "id": "corporate",
+      "name": "経営企画・管理部",
+      "mission": "事業計画、KPI整理、予算・コスト分析、社内オペレーション改善",
+      "standingGoals": ["全社の進捗とAIコストを振り返り、改善案をまとめる"],
+      "members": [
+        { "id": "corp-plan", "name": "経営企画", "engine": "claude-opus", "kinds": ["planning", "analysis"] },
+        { "id": "corp-ops",  "name": "管理・オペレーション", "engine": "claude-haiku", "kinds": ["summarize", "triage"] }
+      ]
+    }
+  ],
+
+  "workerDefaults": {
+    "tools": ["Read", "Write", "Edit", "Glob", "Grep", "WebSearch", "WebFetch"],
+    "disallowedTools": [
+      "Bash(git push:*)", "Bash(curl:*)", "Bash(wget:*)", "Bash(ssh:*)", "Bash(scp:*)",
+      "Bash(rm -rf:*)", "Bash(sudo:*)", "Bash(npm publish:*)", "Bash(gh:*)"
+    ],
+    "codexSandbox": "workspace-write"
+  },
+
+  "limits": {
+    "maxConcurrentTasks": 3,
+    "maxRunsPerDay": 60,
+    "maxCostUsdPerDay": 20,
+    "perRunBudgetUsd": 3,
+    "taskTimeoutMinutes": 30,
+    "maxRevisions": 2,
+    "maxRetries": 1
+  }
+}

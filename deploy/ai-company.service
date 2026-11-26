@@ -1,0 +1,22 @@
+# systemd ユニット（Linux サーバー / VPS で常時稼働させる場合）
+# 1. User と WorkingDirectory を自分の環境に合わせて書き換える
+# 2. sudo cp deploy/ai-company.service /etc/systemd/system/
+# 3. sudo systemctl daemon-reload && sudo systemctl enable --now ai-company
+# 4. ログ: journalctl -u ai-company -f
+[Unit]
+Description=AI Company (director + departments)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=YOUR_USER
+WorkingDirectory=/home/YOUR_USER/ai-company
+ExecStart=/usr/bin/env node src/index.js
+Restart=always
+RestartSec=10
+Environment=NODE_ENV=production
+# claude / codex のログイン情報は YOUR_USER のホームにあるものが使われる
+
+[Install]
+WantedBy=multi-user.target

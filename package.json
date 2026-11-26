@@ -1,0 +1,17 @@
+{
+  "name": "ai-company",
+  "version": "0.1.0",
+  "description": "統括ディレクター＋複数事業部のAIエージェントを常時稼働させ、承認フローとダッシュボードで管理する仕組み",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "demo": "AGENT_MODE=mock node src/index.js",
+    "test": "node --test test/*.test.js",
+    "doctor": "node src/doctor.js"
+  },
+  "license": "UNLICENSED"
+}

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Company</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo">◆</span>
+      <span id="company">AI Company</span>
+      <span id="runstate" class="pill">接続中…</span>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="controls">
+      <button id="btn-heartbeat" class="ghost" title="ディレクターに今すぐ巡回させる">巡回</button>
+      <button id="btn-pause" class="ghost">一時停止</button>
+      <a href="/logout" class="ghost link">ログアウト</a>
+    </div>
+  </header>
+
+  <main class="grid">
+    <section class="panel org">
+      <h2>組織 <small>リアルタイム</small></h2>
+      <div id="org"></div>
+    </section>
+
+    <section class="panel chat">
+      <h2>ディレクターとの会話</h2>
+      <div id="messages" class="messages"></div>
+      <div id="thinking" class="thinking" hidden><span class="dot working"></span> ディレクターが考えています…</div>
+      <form id="chat-form" class="chat-form">
+        <textarea id="chat-input" rows="2" placeholder="ディレクターへの指示・相談（⌘/Ctrl + Enter で送信）"></textarea>
+        <button type="submit">送信</button>
+      </form>
+    </section>
+
+    <section class="panel approvals">
+      <h2>承認待ち <span id="apv-count" class="badge">0</span></h2>
+      <div id="approvals"></div>
+      <details class="history">
+        <summary>承認履歴</summary>
+        <div id="approval-history"></div>
+      </details>
+    </section>
+
+    <section class="panel wide">
+      <nav class="tabs">
+        <button data-tab="board" class="active">タスクボード</button>
+        <button data-tab="activity">アクティビティ</button>
+      </nav>
+      <div id="tab-board" class="board"></div>
+      <div id="tab-activity" class="activity" hidden></div>
+    </section>
+  </main>
+
+  <dialog id="modal">
+    <div class="modal-head">
+      <h3 id="modal-title"></h3>
+      <button class="ghost" id="modal-close">閉じる</button>
+    </div>
+    <div id="modal-body"></div>
+  </dialog>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

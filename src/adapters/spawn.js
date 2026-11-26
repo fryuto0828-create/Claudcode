@@ -12,7 +12,7 @@ export function runProcess(bin, args, { cwd, input, timeoutMs, signal, logFile, 
 
     let child;
     try {
-      child = spawn(bin, args, { cwd, env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+      child = spawn(bin, args, { cwd, env: env || process.env, stdio: ['pipe', 'pipe', 'pipe'] });
     } catch (e) { log?.end(); return reject(e); }
 
     let stdout = '', stderr = '';

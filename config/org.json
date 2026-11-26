@@ -117,11 +117,17 @@
     "codexSandbox": "workspace-write"
   },
 
+  "billing": {
+    "_説明": "サブスク以外のお金は払わない。claude はサブスク（Pro/Max）ログイン、codex は ChatGPT プランログインのときだけ動く。APIキー等は子プロセスに渡さない。利用上限に達したら追加購入せず休止して待つ",
+    "subscriptionOnly": true,
+    "usageLimitCooldownMinutes": 30
+  },
+
   "limits": {
+    "_説明": "maxCostUsdPerDay はサブスク利用量を API 料金に換算した目安（実際の請求ではない）。サブスクの上限を一気に使い切らないためのペース配分",
     "maxConcurrentTasks": 3,
     "maxRunsPerDay": 60,
     "maxCostUsdPerDay": 20,
-    "perRunBudgetUsd": 3,
     "taskTimeoutMinutes": 30,
     "maxRevisions": 2,
     "maxRetries": 1

@@ -5,6 +5,7 @@ import { evaluateTaskStart, evaluateRelease } from './policy.js';
 import { pickAssignment } from './router.js';
 import { getAdapter } from './adapters/index.js';
 import * as P from './prompts.js';
+import { clearBillingCache, isUsageLimitError } from './billing.js';
 
 const PRIORITY = { critical: 0, high: 1, normal: 2, low: 3 };
 const TERMINAL = new Set(['done', 'cancelled', 'rejected', 'failed']);
@@ -83,6 +84,12 @@ export class Engine {
 
   setPaused(paused) {
     this.state.settings.paused = paused;
+    if (!paused) {
+      // 再開時にログイン状態を確認し直す（サブスクでログインし直した後など）
+      this.state.settings.billingIssue = null;
+      this.state.settings.cooldownUntil = null;
+      clearBillingCache();
+    }
     this.store.log('system', paused ? '全社の稼働を一時停止しました（実行中のタスクは完了まで継続）' : '稼働を再開しました');
   }
 
@@ -211,6 +218,39 @@ export class Engine {
     }
   }
 
+  // ------------------------------------------------------------------ subscription guard
+
+  /** サブスクの利用上限に達した: 従量課金には切り替えず、一定時間すべてのAI実行を止めて待つ */
+  enterCooldown(message) {
+    const minutes = this.org.billing?.usageLimitCooldownMinutes ?? 30;
+    const until = new Date(Date.now() + minutes * 60_000).toISOString();
+    const already = this.inCooldown();
+    this.state.settings.cooldownUntil = until;
+    if (!already) {
+      this.store.log('system', `サブスクの利用上限に達したため ${minutes} 分休止します（追加料金は発生させません）: ${truncate(message, 100)}`);
+      this.store.addMessage('system', `サブスクの利用上限に達しました。追加料金は払わず、${new Date(until).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })} 頃に自動で再開します。`);
+    }
+  }
+
+  inCooldown() {
+    const u = this.state.settings.cooldownUntil;
+    return Boolean(u && Date.parse(u) > Date.now());
+  }
+
+  /** サブスク以外（APIキー等）でしか動かせない状態: 全社を止めてオーナーに知らせる */
+  billingBlocked(detail) {
+    if (this.state.settings.billingIssue) return;
+    this.state.settings.billingIssue = detail;
+    this.state.settings.paused = true;
+    this.store.log('error', `課金ガードにより停止: ${detail}`);
+    this.store.addMessage('system', `サブスク以外の課金を避けるため全社を停止しました。\n${detail}\n対応後に「再開」を押してください。`);
+    this.notifier?.notify('【停止】サブスク以外の課金を検知', detail);
+  }
+
+  get onHold() {
+    return Boolean(this.state.settings.billingIssue) || this.inCooldown();
+  }
+
   // ------------------------------------------------------------------ director
 
   enqueueDirector(ev) {
@@ -219,7 +259,7 @@ export class Engine {
   }
 
   pumpDirector() {
-    if (this.directorBusy || !this.directorQueue.length) return;
+    if (this.directorBusy || !this.directorQueue.length || this.onHold) return;
     this.directorBusy = true;
     const events = this.directorQueue.splice(0);
     this.directorPromise = this.runDirector(events).finally(() => {
@@ -250,7 +290,6 @@ export class Engine {
         effort: engine.effort,
         noTools: true,
         sandbox: 'read-only',
-        budgetUsd: this.limits.perRunBudgetUsd,
         timeoutMs: 15 * 60_000,
         logFile: path.join(this.store.runsDir, `director-${Date.now()}.log`),
         meta: { role: 'director', events, org: this.org, state: this.state },
@@ -265,8 +304,16 @@ export class Engine {
         if (!hasUserMsg) this.notifier?.notify('【ディレクターから報告】', out.reply);
       }
     } catch (e) {
-      this.store.log('error', `ディレクターの処理に失敗: ${e.message}`);
-      if (hasUserMsg) this.store.addMessage('system', `ディレクターの応答に失敗しました: ${e.message}`);
+      if (e.code === 'NOT_SUBSCRIPTION' || isUsageLimitError(e.message)) {
+        // 失敗ではなく保留: 状態が戻ったら同じイベントを処理し直す
+        this.directorQueue.unshift(...events);
+        events = [];
+        if (e.code === 'NOT_SUBSCRIPTION') this.billingBlocked(e.message);
+        else this.enterCooldown(e.message);
+      } else {
+        this.store.log('error', `ディレクターの処理に失敗: ${e.message}`);
+        if (hasUserMsg) this.store.addMessage('system', `ディレクターの応答に失敗しました: ${e.message}`);
+      }
     } finally {
       // 安全網: ディレクターが判断しなかった完了タスクは自動受理（確定承認が必要なものはポリシーで承認待ちになる）
       for (const ev of events) {
@@ -328,7 +375,7 @@ export class Engine {
 
   maybeHeartbeat() {
     const minutes = this.org.director.heartbeatMinutes;
-    if (!minutes || this.state.settings.paused || this.overBudget()) return;
+    if (!minutes || this.state.settings.paused || this.onHold || this.overBudget()) return;
     const last = this.state.director.lastHeartbeatAt ? Date.parse(this.state.director.lastHeartbeatAt) : 0;
     if (Date.now() - last < minutes * 60_000) return;
     const active = Object.values(this.state.tasks).filter((t) => ['queued', 'running'].includes(t.status)).length;
@@ -344,7 +391,7 @@ export class Engine {
   }
 
   dispatch() {
-    if (this.state.settings.paused) return;
+    if (this.state.settings.paused || this.onHold) return;
     const queued = Object.values(this.state.tasks)
       .filter((t) => t.status === 'queued')
       .sort((a, b) => PRIORITY[a.priority] - PRIORITY[b.priority] || a.createdAt.localeCompare(b.createdAt));
@@ -369,7 +416,7 @@ export class Engine {
     const pending = Object.values(this.state.approvals).some((a) => a.kind === 'budget' && a.status === 'pending');
     if (pending) return;
     const s = this.state.stats;
-    this.createApproval({ kind: 'budget', title: '本日の実行上限に到達しました。追加実行を許可しますか？', detail: `本日の実行: ${s.runs}回 / コスト: $${s.costUsd.toFixed(2)}\n承認すると +${this.policy.budget?.extraRunsPerApproval ?? 20}回・+$${this.policy.budget?.extraCostUsdPerApproval ?? 10} の枠を追加します。待機中タスク: ${waiting}件`, reasons: ['1日の上限'], requestedBy: 'システム' });
+    this.createApproval({ kind: 'budget', title: '本日の実行上限に到達しました。追加実行を許可しますか？', detail: `本日の実行: ${s.runs}回 / 利用量: API換算 $${s.costUsd.toFixed(2)}（サブスク内・実際の請求なし）\n承認すると +${this.policy.budget?.extraRunsPerApproval ?? 20}回・API換算 +$${this.policy.budget?.extraCostUsdPerApproval ?? 10} の枠を追加します（サブスクの利用枠を多く使うだけで、追加料金は発生しません）。待機中タスク: ${waiting}件`, reasons: ['1日の上限'], requestedBy: 'システム' });
   }
 
   runTask(t, { dept, member, engineName, engine }) {
@@ -408,7 +455,6 @@ export class Engine {
           disallowedTools,
           sandbox: wd.codexSandbox || 'workspace-write',
           network: Boolean(t.elevated),
-          budgetUsd: this.limits.perRunBudgetUsd,
           timeoutMs: this.limits.taskTimeoutMinutes * 60_000,
           signal: controller.signal,
           logFile,
@@ -424,11 +470,17 @@ export class Engine {
         run.status = 'error';
         run.error = e.message;
         if (t.status === 'cancelled') return;
-        if (engine.fallback && this.org.engines[engine.fallback] && /見つかりません|not logged in|login|auth/i.test(e.message)) {
-          // Codex 未導入・未ログインなどエンジン自体が使えない場合は代替エンジンに切り替える
+        if (engine.fallback && this.org.engines[engine.fallback] && (e.code === 'NOT_SUBSCRIPTION' || /見つかりません/.test(e.message))) {
+          // Codex 未導入・サブスク未ログインなどエンジン自体が使えない場合は代替エンジンに切り替える
           t.engine = engine.fallback;
           t.status = 'queued';
           this.store.log('task_retry', `${engine.label} が使えないため ${this.org.engines[engine.fallback].label} に切り替えます: ${truncate(e.message, 100)}`, { taskId: t.id });
+        } else if (e.code === 'NOT_SUBSCRIPTION') {
+          t.status = 'queued';
+          this.billingBlocked(e.message);
+        } else if (isUsageLimitError(e.message)) {
+          t.status = 'queued';
+          this.enterCooldown(e.message);
         } else if (t.retries < this.limits.maxRetries) {
           t.retries += 1;
           t.status = 'queued';
@@ -512,9 +564,10 @@ export class Engine {
     const end = Date.now() + timeoutMs;
     while (Date.now() < end) {
       this.tick();
-      if (!this.directorBusy && !this.directorQueue.length && this.running.size === 0) {
+      if (!this.directorBusy && this.running.size === 0) {
+        if (this.onHold) return; // 休止中・課金ガード停止中は何も動かないので落ち着いている
         const queued = Object.values(this.state.tasks).some((t) => t.status === 'queued');
-        if (!queued || this.state.settings.paused || this.overBudget()) return;
+        if (!this.directorQueue.length && (!queued || this.state.settings.paused || this.overBudget())) return;
       }
       await new Promise((r) => setTimeout(r, 20));
     }

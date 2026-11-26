@@ -1,17 +1,22 @@
 import { runProcess } from './spawn.js';
 import { extractJson } from '../util.js';
+import { BillingError, checkClaude, subscriptionEnv, subscriptionOnly } from '../billing.js';
 
 /**
  * Claude Code を非対話モード（claude -p）で実行する。
- * 認証は Claude Code のログイン（サブスクリプション）または ANTHROPIC_API_KEY を利用。
+ * 認証は Claude Code のサブスク（Pro/Max）ログインのみ。APIキー等の従量課金の環境変数は子プロセスに渡さない。
  */
 export async function runClaude(opts) {
+  const bin = process.env.CLAUDE_BIN || 'claude';
+  if (subscriptionOnly()) {
+    const auth = checkClaude(bin);
+    if (!auth.ok) throw new BillingError(auth.detail);
+  }
   const args = ['-p', '--output-format', 'json', '--no-session-persistence'];
   if (opts.model) args.push('--model', opts.model);
   if (opts.effort) args.push('--effort', opts.effort);
   if (opts.systemPrompt) args.push('--append-system-prompt', opts.systemPrompt);
   if (opts.schema) args.push('--json-schema', JSON.stringify(opts.schema));
-  if (opts.budgetUsd) args.push('--max-budget-usd', String(opts.budgetUsd));
   if (opts.noTools) {
     args.push('--tools', '');
   } else {
@@ -20,9 +25,8 @@ export async function runClaude(opts) {
   }
   args.push('--permission-mode', opts.permissionMode || 'acceptEdits');
 
-  const bin = process.env.CLAUDE_BIN || 'claude';
   const { code, stdout, stderr } = await runProcess(bin, args, {
-    cwd: opts.cwd, input: opts.prompt, timeoutMs: opts.timeoutMs, signal: opts.signal, logFile: opts.logFile,
+    cwd: opts.cwd, env: subscriptionOnly() ? subscriptionEnv() : process.env, input: opts.prompt, timeoutMs: opts.timeoutMs, signal: opts.signal, logFile: opts.logFile,
   });
 
   const envelope = extractJson(stdout);

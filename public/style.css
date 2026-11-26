@@ -113,3 +113,7 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; overflow-wrap: anywhere; }
 .files a, .runs a { color: var(--accent); cursor: pointer; }
+
+.banner { margin: 12px 16px 0; padding: 10px 14px; border-radius: 10px; font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
+.banner.bad { background: color-mix(in srgb, var(--bad) 15%, var(--panel)); color: var(--bad); border: 1px solid var(--bad); }
+.banner.warn { background: color-mix(in srgb, var(--warn) 15%, var(--panel)); color: var(--warn); border: 1px solid var(--warn); }

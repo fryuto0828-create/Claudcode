@@ -1,4 +1,4 @@
-# systemd ユニット（Linux サーバー / VPS で常時稼働させる場合）
+# systemd ユニット（手元の Linux PC で常時稼働させる場合）
 # 1. User と WorkingDirectory を自分の環境に合わせて書き換える
 # 2. sudo cp deploy/ai-company.service /etc/systemd/system/
 # 3. sudo systemctl daemon-reload && sudo systemctl enable --now ai-company

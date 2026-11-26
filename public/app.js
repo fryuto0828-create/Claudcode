@@ -49,11 +49,21 @@ function renderHeader() {
   rs.textContent = paused ? '一時停止中' : '稼働中';
   rs.className = `pill ${paused ? 'off' : 'on'}`;
   $('btn-pause').textContent = paused ? '再開' : '一時停止';
+  const cool = STATE.settings.cooldownUntil && Date.parse(STATE.settings.cooldownUntil) > Date.now();
+  const banner = $('banner');
+  if (STATE.settings.billingIssue) {
+    banner.hidden = false; banner.className = 'banner bad';
+    banner.textContent = `サブスク以外の課金を避けるため停止中: ${STATE.settings.billingIssue}（対応後に「再開」）`;
+  } else if (cool) {
+    banner.hidden = false; banner.className = 'banner warn';
+    banner.textContent = `サブスクの利用上限のため休止中（追加料金なし）。${new Date(STATE.settings.cooldownUntil).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })} 頃に自動再開します`;
+  } else banner.hidden = true;
+  if (cool) { rs.textContent = '休止中'; rs.className = 'pill off'; }
   const active = Object.values(STATE.tasks).filter((t) => t.status === 'running').length;
   $('stats').replaceChildren(
     h('span', {}, '実行中 ', h('b', {}, active)),
     h('span', {}, '本日の実行 ', h('b', {}, s.runs), ` / ${l.maxRunsPerDay + (s.extraRuns || 0)}`),
-    h('span', {}, '本日のAPIコスト ', h('b', {}, `$${(s.costUsd || 0).toFixed(2)}`), ` / $${l.maxCostUsdPerDay + (s.extraCostUsd || 0)}`),
+    h('span', { title: 'サブスクの利用量をAPI料金に換算した目安です。サブスク以外の請求は発生しません' }, '本日の利用量 ', h('b', {}, `$${(s.costUsd || 0).toFixed(2)}`), ` / $${l.maxCostUsdPerDay + (s.extraCostUsd || 0)}（API換算・請求なし）`),
     h('span', {}, '累計 ', h('b', {}, s.totalRuns || 0), ' 回'),
   );
 }
@@ -206,7 +216,7 @@ function openTask(id, refresh = false) {
       h('div', { class: 'files' }, t.result.deliverables?.length ? t.result.deliverables.map((d) => h('div', {}, h('a', { onclick: () => openFile(t.department, d.path) }, d.path), ` — ${d.description}`)) : 'なし'),
     ] : null,
     h('h2', { style: 'margin-top:14px' }, '実行履歴'),
-    h('div', { class: 'runs' }, t.runs.length ? t.runs.map((r) => h('div', {}, `#${r.n} ${fmtDate(r.at)} ${r.memberName} `, engineBadge(r.engineName), ` ${r.status}${r.costUsd ? ` $${r.costUsd.toFixed(3)}` : ''} `, h('a', { onclick: () => openLog(r.logFile) }, 'ログ'), r.error ? h('div', { style: 'color:var(--bad);font-size:12px' }, r.error) : null)) : 'まだありません'),
+    h('div', { class: 'runs' }, t.runs.length ? t.runs.map((r) => h('div', {}, `#${r.n} ${fmtDate(r.at)} ${r.memberName} `, engineBadge(r.engineName), ` ${r.status}${r.costUsd ? ` API換算$${r.costUsd.toFixed(3)}` : ''} `, h('a', { onclick: () => openLog(r.logFile) }, 'ログ'), r.error ? h('div', { style: 'color:var(--bad);font-size:12px' }, r.error) : null)) : 'まだありません'),
     canCancel ? h('div', { style: 'margin-top:14px;text-align:right' }, h('button', { class: 'bad', onclick: async () => { if (confirm('このタスクを中止しますか？')) await api(`/api/tasks/${t.id}/cancel`, {}); } }, 'タスクを中止')) : null);
   showModal(t.title, body);
 }
